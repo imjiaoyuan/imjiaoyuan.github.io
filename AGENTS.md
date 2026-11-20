@@ -9,7 +9,7 @@ A hand-written, zero-dependency Python static site generator for a personal blog
 - **`src/templates/`** — HTML templates; `shell.html` wraps every page, `{{ key }}` substitution raises `KeyError` on a missing key.
 - **`src/assets/`** — managed assets (`style.css`, favicon, KaTeX) copied on build; KaTeX is copied only when some post or page needs math.
 - **`static/`** — user files copied verbatim; images at `static/images/*.webp`, referenced from posts with an absolute `/static/images/<hash>.webp` path.
-- **`public/`** — build output, gitignored and never committed.
+- **`public/`** — build output, gitignored and never committed. Every build wipes it and rebuilds from scratch, so it is a pure mirror of `content/`, `src/` and `static/`: never hand-edit it, and deleted or renamed sources leave no stale files behind.
 
 Post URLs are the CRC24 hash of the filename stem, base36-encoded, so renaming a `.md` file changes its URL.
 
@@ -28,15 +28,16 @@ The equivalent CLI is `python src/cli.py` with `-s` (serve), `-d` (build), `-n N
 
 ## Coding Style & Naming Conventions
 
-- **Python:** stdlib only — do not add dependencies. Keep code compatible with Python 3.12 (CI) and 3.14 (local). Use 4-space indentation and type hints.
+- **Python:** stdlib only — do not add dependencies. Keep code compatible with Python 3.12 (CI) and 3.14 (local). Use 4-space indentation and type hints. The CLI disables bytecode writing (`sys.dont_write_bytecode` at the top of `src/cli.py`, before imports), so runs leave no `__pycache__` — keep it that way.
 - **Posts:** lowercase hyphenated filenames with a date prefix (`2026-04-18-my-post.md`). Drafts are default (`draft: true`) and stay out of the home page, `/blog/` and the feeds; delete that line to publish.
-- **Front matter** uses a custom YAML-like parser (no PyYAML). Recognized keys: `title`, `date`, `draft`, `pinned`, `math`, `description`. `description` overrides the auto-extracted `<meta name="description">` — otherwise the opening of the body is used, so the first paragraph has to stand on its own as a summary.
+- **Front matter** uses a custom YAML-like parser (no PyYAML). Recognized keys: `title`, `date`, `draft`, `pinned`, `math`, `description`. `description` overrides the auto-extracted `<meta name="description">` and JSON-LD description — otherwise the opening of the body is used, so the first paragraph has to stand on its own as a summary.
 - **Site config:** `src/config.py` is the only file to edit for site-level options (`description`, `author`, `og_image`, `menu`, `home_page`, server port).
+- **Escaping boundary:** descriptions and other text values flow through the pipeline as plain text (extractors strip tags and resolve entities); HTML escaping happens exactly once, at the template layer (`_head` in `src/template_runtime.py`). Never escape inside an extractor — that double-escapes the meta description.
 - **Source:** no linter or formatter is configured; run `make pangu` to keep content consistent.
 
 ## Testing Guidelines
 
-There is no test framework or suite. Verify changes by running `make build` and inspecting the generated HTML under `public/<slug>/index.html`. Since the build is offline-safe and dependency-free, manual review of `public/` output is the expected check. The dev server polls `content/` and `src/` mtimes, so a running `make serve` picks edits up on its own.
+There is no test framework or suite. Verify changes by running `make build` and inspecting the generated HTML under `public/<slug>/index.html`. Since the build is offline-safe and dependency-free, manual review of `public/` output is the expected check. The dev server polls `content/`, `src/` and `static/` mtimes, so a running `make serve` picks edits up on its own; it also installs SIGINT/SIGTERM handlers for a clean exit (daemon threads only, port released), so shutdown paths must stay signal-safe.
 
 ## SEO & Deployment
 
