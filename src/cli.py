@@ -1,7 +1,10 @@
 from __future__ import annotations
 
-import argparse
 import sys
+
+sys.dont_write_bytecode = True
+
+import argparse
 import traceback
 from datetime import date
 from pathlib import Path

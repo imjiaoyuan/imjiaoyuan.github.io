@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import queue
+import signal
 import traceback
 from pathlib import Path
 from threading import Event, Lock, Thread
@@ -54,7 +55,7 @@ def _inject_live_reload(html_text: str) -> str:
 
 def _scan_source_mtimes(root: Path) -> dict[str, int]:
     mtimes: dict[str, int] = {}
-    for base in (root / "content", root / "src"):
+    for base in (root / "content", root / "src", root / "static"):
         if not base.exists():
             continue
         for dirpath, dirnames, filenames in os.walk(base):
@@ -85,7 +86,14 @@ def _watch_and_rebuild(root: Path, hub: _LiveReloadHub, stop: Event) -> None:
         hub.notify()
 
 
+def _on_shutdown_signal(signum: int, frame: object) -> None:
+    raise KeyboardInterrupt
+
+
 def serve(public_dir: Path, host: str, port: int, root: Path) -> None:
+    signal.signal(signal.SIGINT, _on_shutdown_signal)
+    signal.signal(signal.SIGTERM, _on_shutdown_signal)
+
     stop = Event()
     hub = _LiveReloadHub()
     watcher = Thread(target=_watch_and_rebuild, args=(root, hub, stop), daemon=True)
