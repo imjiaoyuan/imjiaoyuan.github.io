@@ -14,7 +14,7 @@ _PLACEHOLDER_RE = re.compile(r"{{\s*([a-zA-Z0-9_]+)\s*}}")
 
 
 def _extract_description(body_html: str) -> str:
-    text_only = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", body_html))
+    text_only = html.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", body_html)))
     return text_only[:160].strip() + ("..." if len(text_only) > 160 else "")
 
 
