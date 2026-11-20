@@ -134,6 +134,8 @@ def build(root: Path) -> None:
     posts = load_posts(cfg, engine)
     pages = load_pages(cfg, engine)
 
+    if cfg.public_dir.exists():
+        shutil.rmtree(cfg.public_dir)
     cfg.public_dir.mkdir(parents=True, exist_ok=True)
 
     needs_math = any(p.has_math for p in posts) or any(p.has_math for p in pages.values())
