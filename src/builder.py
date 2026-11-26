@@ -8,7 +8,7 @@ from xml.sax.saxutils import escape as xml_escape
 
 from asset_pipeline import copy_assets
 from config_loader import load_site_config
-from content_loader import load_pages, load_posts
+from content_loader import git_last_modified, load_pages, load_posts
 from date_utils import parse_date
 from markdown_engine import MarkdownEngine
 from template_runtime import clear_cache, page_description, render_404, render_home, render_list_page, render_page, render_post
@@ -71,7 +71,16 @@ def _render_sitemap(cfg, posts, pages) -> str:
     base = cfg.domain.rstrip("/")
     urls = []
 
-    home_lastmod = f"\n    <lastmod>{xml_escape(posts[0].date)}</lastmod>" if posts else ""
+    home_slug = cfg.home_page.removesuffix(".md") if cfg.home_page else ""
+    home_page = pages.get(home_slug)
+    modified_dates = [p.modified for p in posts if p.modified]
+    posts_modified = git_last_modified(cfg.content_dir / "posts")
+    if posts_modified:
+        modified_dates.append(posts_modified)
+    if home_page and home_page.modified:
+        modified_dates.append(home_page.modified)
+    home_modified = max(modified_dates, key=dt.datetime.fromisoformat) if modified_dates else ""
+    home_lastmod = f"\n    <lastmod>{xml_escape(home_modified)}</lastmod>" if home_modified else ""
     urls.append(f"""  <url>
     <loc>{xml_escape(base)}/</loc>{home_lastmod}
     <changefreq>daily</changefreq>
@@ -89,19 +98,18 @@ def _render_sitemap(cfg, posts, pages) -> str:
 
     for post in posts:
         post_url = urljoin(base, post.rel_url.lstrip("/"))
+        post_lastmod = f"\n    <lastmod>{xml_escape(post.modified)}</lastmod>" if post.modified else ""
         urls.append(f"""  <url>
-    <loc>{xml_escape(post_url)}</loc>
-    <lastmod>{xml_escape(post.date)}</lastmod>
+    <loc>{xml_escape(post_url)}</loc>{post_lastmod}
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>""")
 
-    home_slug = cfg.home_page.removesuffix(".md") if cfg.home_page else ""
     for slug, page in pages.items():
         if slug == home_slug:
             continue
         page_url = urljoin(base, page.rel_url.lstrip("/"))
-        page_lastmod = f"\n    <lastmod>{xml_escape(page.date)}</lastmod>" if page.date else ""
+        page_lastmod = f"\n    <lastmod>{xml_escape(page.modified)}</lastmod>" if page.modified else ""
         urls.append(f"""  <url>
     <loc>{xml_escape(page_url)}</loc>{page_lastmod}
     <changefreq>monthly</changefreq>

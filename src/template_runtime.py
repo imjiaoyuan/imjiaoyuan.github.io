@@ -68,7 +68,6 @@ def _jsonld_blog_post(cfg: SiteConfig, item: ContentItem) -> str:
         "headline": item.title,
         "description": page_description(item),
         "datePublished": item.date,
-        "dateModified": item.date,
         "author": {"@type": "Person", "name": cfg.author or cfg.title},
         "image": _abs_url(cfg, cfg.og_image),
         "publisher": {
@@ -79,6 +78,8 @@ def _jsonld_blog_post(cfg: SiteConfig, item: ContentItem) -> str:
         "url": post_url,
         "mainEntityOfPage": {"@type": "WebPage", "@id": post_url},
     }
+    if item.modified:
+        obj["dateModified"] = item.modified
     return _ld_json(obj)
 
 
@@ -103,7 +104,7 @@ def _jsonld_webpage(cfg: SiteConfig, item: ContentItem) -> str:
     })
 
 
-def _head(cfg: SiteConfig, page_title: str, has_math: bool, description: str = "", url: str = "", og_type: str = "website", jsonld: str = "") -> str:
+def _head(cfg: SiteConfig, page_title: str, has_math: bool, description: str = "", url: str = "", og_type: str = "website", jsonld: str = "", noindex: bool = False) -> str:
     full_title = html.escape(cfg.title) if not page_title else f"{html.escape(page_title)} | {html.escape(cfg.title)}"
     atom_url = html.escape(f"{cfg.domain.rstrip('/')}/atom.xml")
     page_desc = html.escape(description) if description else html.escape(cfg.description)
@@ -123,6 +124,7 @@ def _head(cfg: SiteConfig, page_title: str, has_math: bool, description: str = "
             "atom_url": atom_url,
             "math_block": math_block,
             "jsonld": jsonld,
+            "robots": '<meta name="robots" content="noindex">' if noindex else "",
         },
     )
 
@@ -147,11 +149,12 @@ def render_shell(
     url: str = "",
     og_type: str = "website",
     jsonld: str = "",
+    noindex: bool = False,
 ) -> str:
     return _render_template(
         "shell.html",
         {
-            "head": _head(cfg, page_title, has_math, description, url, og_type, jsonld),
+            "head": _head(cfg, page_title, has_math, description, url, og_type, jsonld, noindex),
             "header": _header(cfg),
             "main": main_html,
         },
@@ -189,7 +192,7 @@ def render_page(cfg: SiteConfig, item: ContentItem) -> str:
 
 def render_404(cfg: SiteConfig) -> str:
     body = _load_template("404.html")
-    return render_shell(cfg, "404", body, has_math=False, description="Page not found", url="/404.html")
+    return render_shell(cfg, "404", body, has_math=False, description="Page not found", url="/404.html", noindex=True)
 
 
 def _post_items_html(posts: list[ContentItem]) -> str:

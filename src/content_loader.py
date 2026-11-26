@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import subprocess
 from pathlib import Path
 
 from date_utils import parse_date
@@ -103,6 +104,17 @@ def _parse_scalar(val: str):
     return val
 
 
+def git_last_modified(path: Path) -> str:
+    try:
+        result = subprocess.run(
+            ["git", "log", "-1", "--format=%cI", "--", str(path.resolve())],
+            cwd=path.parent, capture_output=True, text=True, check=False,
+        )
+    except FileNotFoundError:
+        return ""
+    return result.stdout.strip() if result.returncode == 0 else ""
+
+
 def _load_markdown_file(path: Path, rel_url: str, out_dir: str, engine: MarkdownEngine) -> ContentItem:
     raw = path.read_text(encoding="utf-8")
 
@@ -124,6 +136,7 @@ def _load_markdown_file(path: Path, rel_url: str, out_dir: str, engine: Markdown
         pinned=pinned,
         has_math=has_math,
         description=description,
+        modified=git_last_modified(path),
     )
 
 
@@ -157,5 +170,6 @@ def load_pages(cfg: SiteConfig, engine: MarkdownEngine) -> dict[str, ContentItem
     for md in sorted(cfg.content_dir.glob("*.md")):
         slug = md.stem
         item = _load_markdown_file(md, f"/{slug}/", slug, engine)
-        out[slug] = item
+        if not item.draft:
+            out[slug] = item
     return out

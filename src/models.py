@@ -35,3 +35,4 @@ class ContentItem:
     pinned: bool = False
     has_math: bool = False
     description: str = ""
+    modified: str = ""
