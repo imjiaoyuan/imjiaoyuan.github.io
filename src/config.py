@@ -12,6 +12,19 @@ SITE = {
     "public_dir": "public",
     "home_page": "index.md",
     "feed_months": 12,
+
+    # Comments via giscus (GitHub Discussions). Install the giscus App first:
+    # https://github.com/apps/giscus
+    "giscus": {
+        "repo": "imjiaoyuan/imjiaoyuan.github.io",
+        "repo_id": "R_kgDOQgeApw",
+        "category": "Announcements",
+        "category_id": "DIC_kwDOQgeAp84CzQbH",
+        "mapping": "og:title",
+        "reactions": "0",
+        "theme": "preferred_color_scheme",
+        "lang": "en",
+    },
     "menu": [
         {"name": "Projects", "url": "/projects/"},
         {"name": "RSS", "url": "/atom.xml"},

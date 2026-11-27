@@ -161,15 +161,33 @@ def render_shell(
     )
 
 
+def _comment_html(cfg: SiteConfig) -> str:
+    g = cfg.giscus
+    if not g.get("repo") or not g.get("repo_id"):
+        return ""
+    return _render_template(
+        "comment.html",
+        {
+            "repo": html.escape(g["repo"]),
+            "repo_id": html.escape(g["repo_id"]),
+            "category": html.escape(g.get("category", "")),
+            "category_id": html.escape(g.get("category_id", "")),
+            "mapping": html.escape(g.get("mapping", "pathname")),
+            "reactions": html.escape(g.get("reactions", "1")),
+            "theme": html.escape(g.get("theme", "preferred_color_scheme")),
+            "lang": html.escape(g.get("lang", "en")),
+        },
+    )
+
+
 def render_post(cfg: SiteConfig, item: ContentItem) -> str:
-    comment_html = _load_template("comment.html")
     body = _render_template(
         "post.html",
         {
             "title": html.escape(item.title),
             "date": html.escape(item.date),
             "body": item.body_html,
-            "comment_html": comment_html,
+            "comment_html": _comment_html(cfg),
         },
     )
     description = page_description(item)

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +22,7 @@ class SiteConfig:
     author: str = ""
     og_image: str = ""
     posts_per_page: int = 20
+    giscus: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass

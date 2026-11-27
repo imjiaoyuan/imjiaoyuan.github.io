@@ -43,4 +43,5 @@ def load_site_config(root: Path) -> SiteConfig:
         author=site.get("author", ""),
         og_image=site.get("og_image", ""),
         posts_per_page=int(site.get("posts_per_page", 20)),
+        giscus={str(k): str(v) for k, v in site.get("giscus", {}).items()},
     )
