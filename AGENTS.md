@@ -29,7 +29,7 @@ The equivalent CLI is `python src/cli.py` with `-s` (serve), `-d` (build), `-n N
 ## Coding Style & Naming Conventions
 
 - **Python:** stdlib only — do not add dependencies. Keep code compatible with Python 3.12 (CI) and 3.14 (local). Use 4-space indentation and type hints. The CLI disables bytecode writing (`sys.dont_write_bytecode` at the top of `src/cli.py`, before imports), so runs leave no `__pycache__` — keep it that way.
-- **Posts:** lowercase hyphenated filenames with a date prefix (`2026-04-18-my-post.md`). Drafts are default (`draft: true`) and stay out of the home page, `/blog/` and the feeds; delete that line to publish.
+- **Posts:** lowercase hyphenated filenames with a date prefix (`2026-04-18-my-post.md`). Drafts are default (`draft: true`) and stay out of the home page and the feeds; delete that line to publish.
 - **Front matter** uses a custom YAML-like parser (no PyYAML). Recognized keys: `title`, `date`, `draft`, `pinned`, `math`, `description`. `description` overrides the auto-extracted `<meta name="description">` and JSON-LD description — otherwise the opening of the body is used, so the first paragraph has to stand on its own as a summary.
 - **Site config:** `src/config.py` is the only file to edit for site-level options (`description`, `author`, `og_image`, `menu`, `home_page`, server port).
 - **Escaping boundary:** descriptions and other text values flow through the pipeline as plain text (extractors strip tags and resolve entities); HTML escaping happens exactly once, at the template layer (`_head` in `src/template_runtime.py`). Never escape inside an extractor — that double-escapes the meta description.
@@ -43,7 +43,7 @@ There is no test framework or suite. Verify changes by running `make build` and 
 
 - Every page emits `<meta description>`, Open Graph, Twitter Card and `canonical`; posts emit `BlogPosting` JSON-LD, regular pages `WebPage`, the homepage `Person` + `WebSite`.
 - `og_image` in `src/config.py` should point at a real 1200×630 social card.
-- `sitemap.xml` lists the home page, `/blog/`, every post and every non-home page.
+- `sitemap.xml` lists the home page, its `/page/N/` continuations, every post and every non-home page.
 - GitHub Actions (`.github/workflows/deploy.yml`) runs `make build` on push to `main` and deploys `public/` to GitHub Pages with Python 3.12.
 
 ## Commit & Pull Request Guidelines

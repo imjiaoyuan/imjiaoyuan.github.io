@@ -11,3 +11,7 @@ __pycache__/
 coverage.xml
 public/
 .DS_Store
+
+# local tool artifacts
+.claude/
+.code-review-graph/

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import filecmp
 import shutil
 
 from models import SiteConfig
@@ -15,16 +14,12 @@ def copy_assets(cfg: SiteConfig, needs_math: bool = False) -> None:
     site_dst.mkdir(parents=True, exist_ok=True)
 
     style_src = src / "style.css"
-    style_dst = site_dst / "style.css"
-    if style_src.exists() and not (style_dst.exists() and filecmp.cmp(style_src, style_dst, shallow=False)):
-        shutil.copy2(style_src, style_dst)
+    if style_src.exists():
+        shutil.copy2(style_src, site_dst / "style.css")
 
     vendor_src = src / "vendor"
-    vendor_dst = site_dst / "vendor"
     if needs_math and vendor_src.exists():
-        shutil.copytree(vendor_src, vendor_dst, dirs_exist_ok=True)
-    elif vendor_dst.exists():
-        shutil.rmtree(vendor_dst)
+        shutil.copytree(vendor_src, site_dst / "vendor", dirs_exist_ok=True)
 
     for item in src.iterdir():
         if item.name in {"style.css", "vendor"}:

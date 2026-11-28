@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import datetime as dt
 import re
 import subprocess
 from pathlib import Path
@@ -27,14 +28,19 @@ def pangu_format(text: str) -> str:
     return text
 
 
+def _split_front_matter(text: str) -> tuple[str, str]:
+    """Split text into (front matter, body); both sides may be empty."""
+    lines = text.replace("\r\n", "\n").split("\n")
+    if not lines or lines[0].strip() != "---":
+        return "", "\n".join(lines)
+    for i in range(1, len(lines)):
+        if lines[i].strip() == "---":
+            return "\n".join(lines[1:i]), "\n".join(lines[i + 1:])
+    return "", "\n".join(lines)
+
+
 def format_content(text: str) -> str:
-    parts = text.split("---\n", 2)
-    if len(parts) < 3:
-        body = text
-        fm = ""
-    else:
-        fm = parts[1]
-        body = parts[2]
+    fm, body = _split_front_matter(text)
     body = "\n".join(line.rstrip() for line in body.splitlines())
     body = re.sub(r"\n{4,}", "\n\n\n", body)
     body = pangu_format(body)
@@ -104,18 +110,33 @@ def _parse_scalar(val: str):
     return val
 
 
-def git_last_modified(path: Path) -> str:
+def git_modified_dates(root: Path) -> dict[Path, str]:
+    """Latest commit date per tracked file, from one `git log` pass."""
     try:
         result = subprocess.run(
-            ["git", "log", "-1", "--format=%cI", "--", str(path.resolve())],
-            cwd=path.parent, capture_output=True, text=True, check=False,
+            ["git", "log", "--format=%x01%cI", "--name-only", "--no-renames"],
+            cwd=root, capture_output=True, text=True, check=False,
         )
     except FileNotFoundError:
-        return ""
-    return result.stdout.strip() if result.returncode == 0 else ""
+        return {}
+    dates: dict[Path, str] = {}
+    current = ""
+    for line in result.stdout.splitlines():
+        if line.startswith("\x01"):
+            current = line[1:]
+        elif current and line:
+            dates.setdefault(root / line, current)  # log walks newest first
+    return dates
 
 
-def _load_markdown_file(path: Path, rel_url: str, out_dir: str, engine: MarkdownEngine) -> ContentItem:
+def dir_last_modified(git_dates: dict[Path, str], directory: Path) -> str:
+    """Latest commit date among the files under `directory`."""
+    directory = directory.resolve()
+    stamps = [d for p, d in git_dates.items() if directory in p.parents or p == directory]
+    return max(stamps, key=dt.datetime.fromisoformat) if stamps else ""
+
+
+def _load_markdown_file(path: Path, rel_url: str, out_dir: str, engine: MarkdownEngine, git_dates: dict[Path, str]) -> ContentItem:
     raw = path.read_text(encoding="utf-8")
 
     meta, body = _parse_front_matter(raw)
@@ -136,11 +157,11 @@ def _load_markdown_file(path: Path, rel_url: str, out_dir: str, engine: Markdown
         pinned=pinned,
         has_math=has_math,
         description=description,
-        modified=git_last_modified(path),
+        modified=git_dates.get(path, ""),
     )
 
 
-def load_posts(cfg: SiteConfig, engine: MarkdownEngine) -> list[ContentItem]:
+def load_posts(cfg: SiteConfig, engine: MarkdownEngine, git_dates: dict[Path, str]) -> list[ContentItem]:
     items: list[ContentItem] = []
     posts_dir = cfg.content_dir / "posts"
     if not posts_dir.exists():
@@ -155,7 +176,7 @@ def load_posts(cfg: SiteConfig, engine: MarkdownEngine) -> list[ContentItem]:
             slug = f"{slug}-{i}"
         used.add(slug)
 
-        item = _load_markdown_file(md, f"/{slug}/", slug, engine)
+        item = _load_markdown_file(md, f"/{slug}/", slug, engine, git_dates)
         if item.draft:
             continue
         items.append(item)
@@ -163,13 +184,13 @@ def load_posts(cfg: SiteConfig, engine: MarkdownEngine) -> list[ContentItem]:
     return items
 
 
-def load_pages(cfg: SiteConfig, engine: MarkdownEngine) -> dict[str, ContentItem]:
+def load_pages(cfg: SiteConfig, engine: MarkdownEngine, git_dates: dict[Path, str]) -> dict[str, ContentItem]:
     out: dict[str, ContentItem] = {}
     if not cfg.content_dir.exists():
         return out
     for md in sorted(cfg.content_dir.glob("*.md")):
         slug = md.stem
-        item = _load_markdown_file(md, f"/{slug}/", slug, engine)
+        item = _load_markdown_file(md, f"/{slug}/", slug, engine, git_dates)
         if not item.draft:
             out[slug] = item
     return out
