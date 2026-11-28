@@ -23,7 +23,7 @@ def _create_post(root: Path, name: str) -> None:
         print("Suggestion: Check that src/config.py exists and is valid Python.", file=sys.stderr)
         sys.exit(1)
 
-    slug = name.strip().replace(" ", "-")
+    slug = name.strip().lower().replace(" ", "-")
     if not slug:
         print("Error: Post name cannot be empty.", file=sys.stderr)
         print("Usage: make new NAME='My Post Title'", file=sys.stderr)
@@ -71,8 +71,10 @@ def _format_posts(root: Path) -> None:
 
 
 _BUILD_ERRORS = {
+    # specific subclasses first: the lookup walks the dict with isinstance
     FileNotFoundError: ("File not found", "Check that all content files exist and paths are correct."),
     PermissionError: ("Permission denied", "Check file permissions or try running with appropriate privileges."),
+    OSError: ("File system error", "Check file permissions and disk space."),
     UnicodeDecodeError: ("Encoding error", "Ensure all content files are saved as UTF-8."),
     ValueError: ("Invalid value", "Check front matter syntax and config values."),
     KeyError: ("Missing template value", "A template placeholder wasn't supplied."),
@@ -105,7 +107,9 @@ def main() -> None:
         build(root)
         print("Build completed successfully")
     except tuple(_BUILD_ERRORS) as e:
-        label, suggestion = _BUILD_ERRORS[type(e)]
+        label, suggestion = next(
+            (entry for cls, entry in _BUILD_ERRORS.items() if isinstance(e, cls))
+        )
         print(f"\nBuild failed: {label}", file=sys.stderr)
         print(f"  {e}", file=sys.stderr)
         print(f"\nSuggestion: {suggestion}", file=sys.stderr)

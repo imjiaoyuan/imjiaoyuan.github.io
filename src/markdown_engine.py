@@ -74,7 +74,7 @@ class MarkdownEngine:
                 i += 1
                 continue
 
-            if line.lstrip().startswith("<"):
+            if re.match(r"\s*<[a-zA-Z/!]", line):
                 flush_para()
                 close_list()
                 out.append(line)

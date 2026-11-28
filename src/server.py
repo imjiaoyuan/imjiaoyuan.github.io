@@ -103,18 +103,27 @@ def serve(public_dir: Path, host: str, port: int, root: Path) -> None:
         def __init__(self, *args, **kwargs):
             super().__init__(*args, directory=str(public_dir), **kwargs)
 
+        def _respond(self, status: int, payload: bytes, ctype: str, cache: str = "") -> None:
+            self.send_response(status)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(payload)))
+            if cache:
+                self.send_header("Cache-Control", cache)
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def _cache_control(self, mime: str) -> str:
+            if mime.startswith("text/") or mime in ("application/javascript", "application/json"):
+                return "no-store"
+            if mime.startswith(("image/", "font/")):
+                return "public, max-age=86400"
+            return ""
+
         def _serve_file(self, fs_path: Path) -> None:
             mime = self.guess_type(str(fs_path))
             payload = fs_path.read_bytes()
-            self.send_response(200)
-            self.send_header("Content-Type", mime + "; charset=utf-8" if mime.startswith("text/") else mime)
-            self.send_header("Content-Length", str(len(payload)))
-            if mime.startswith("text/") or mime in ("application/javascript", "application/json"):
-                self.send_header("Cache-Control", "no-store")
-            elif mime.startswith(("image/", "font/")):
-                self.send_header("Cache-Control", "public, max-age=86400")
-            self.end_headers()
-            self.wfile.write(payload)
+            ctype = mime + "; charset=utf-8" if mime.startswith("text/") else mime
+            self._respond(200, payload, ctype, self._cache_control(mime))
 
         def do_GET(self) -> None:
             if urlsplit(self.path).path == "/__live_reload":
@@ -126,12 +135,7 @@ def serve(public_dir: Path, host: str, port: int, root: Path) -> None:
             html_path = fs_path / "index.html" if fs_path.is_dir() else fs_path
             if html_path.exists() and html_path.suffix.lower() == ".html":
                 payload = _inject_live_reload(html_path.read_text(encoding="utf-8")).encode("utf-8")
-                self.send_response(200)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.send_header("Content-Length", str(len(payload)))
-                self.send_header("Cache-Control", "no-store")
-                self.end_headers()
-                self.wfile.write(payload)
+                self._respond(200, payload, "text/html; charset=utf-8", "no-store")
                 return
 
             if fs_path.exists() and fs_path.is_file():
@@ -145,19 +149,11 @@ def serve(public_dir: Path, host: str, port: int, root: Path) -> None:
             if fs_path.exists():
                 try:
                     payload = _inject_live_reload(fs_path.read_text(encoding="utf-8")).encode("utf-8")
-                    self.send_response(404)
-                    self.send_header("Content-Type", "text/html; charset=utf-8")
-                    self.send_header("Content-Length", str(len(payload)))
-                    self.send_header("Cache-Control", "no-store")
-                    self.end_headers()
-                    self.wfile.write(payload)
+                    self._respond(404, payload, "text/html; charset=utf-8", "no-store")
                     return
                 except OSError:
                     pass
-            self.send_response(404)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", "0")
-            self.end_headers()
+            self._respond(404, b"", "text/html; charset=utf-8")
 
         def _serve_live_reload(self) -> None:
             q = hub.subscribe()

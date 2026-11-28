@@ -69,7 +69,6 @@ def _jsonld_blog_post(cfg: SiteConfig, item: ContentItem) -> str:
         "description": page_description(item),
         "datePublished": item.date,
         "author": {"@type": "Person", "name": cfg.author or cfg.title},
-        "image": _abs_url(cfg, cfg.og_image),
         "publisher": {
             "@type": "Organization",
             "name": cfg.title,
@@ -78,6 +77,8 @@ def _jsonld_blog_post(cfg: SiteConfig, item: ContentItem) -> str:
         "url": post_url,
         "mainEntityOfPage": {"@type": "WebPage", "@id": post_url},
     }
+    if cfg.og_image:
+        obj["image"] = _abs_url(cfg, cfg.og_image)
     if item.modified:
         obj["dateModified"] = item.modified
     return _ld_json(obj)
@@ -109,7 +110,11 @@ def _head(cfg: SiteConfig, page_title: str, has_math: bool, description: str = "
     atom_url = html.escape(f"{cfg.domain.rstrip('/')}/atom.xml")
     page_desc = html.escape(description) if description else html.escape(cfg.description)
     page_url = html.escape(f"{cfg.domain.rstrip('/')}{url}" if url else cfg.domain.rstrip("/"))
-    og_image_abs = html.escape(_abs_url(cfg, cfg.og_image)) if cfg.og_image else ""
+    og_image_tag = (
+        f'<meta property="og:image" content="{html.escape(_abs_url(cfg, cfg.og_image))}">'
+        if cfg.og_image
+        else ""
+    )
     math_block = _load_template("math_block.html") if has_math else ""
     return _render_template(
         "head.html",
@@ -117,7 +122,7 @@ def _head(cfg: SiteConfig, page_title: str, has_math: bool, description: str = "
             "full_title": full_title,
             "page_desc": page_desc,
             "page_url": page_url,
-            "og_image_abs": og_image_abs,
+            "og_image": og_image_tag,
             "og_type": html.escape(og_type),
             "site_title": html.escape(cfg.title),
             "icon": html.escape(cfg.icon),
