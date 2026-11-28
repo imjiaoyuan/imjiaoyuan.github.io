@@ -15,10 +15,11 @@
 html { background: var(--bg); }
 
 body {
-  max-width: 720px;
+  max-width: 760px;
   margin: 0 auto;
   padding: 1em 16px 2em;
   overflow-y: scroll;
+  font-size: 15px;
 }
 
 a { color: LinkText; }
@@ -56,12 +57,42 @@ h1 { font-size: 1.5em; margin: 0 0 0.6em; }
 h2 { font-size: 1.3em; }
 h3 { font-size: 1.12em; }
 
-.content :is(p, pre, blockquote, table, ul, ol, h1, h2, h3, h4, h5, h6, hr) { margin: 0 0 0.4em; }
+.content :is(p, pre, blockquote, table, ul, ol, h1, h2, h3, h4, h5, h6, hr) { margin: 0 0 0.3em; }
 
 .content img {
   max-width: 100%;
   height: auto;
 }
+
+.content ul, .content ol { padding-left: 1.2em; }
+
+.cv .entry {
+  display: flex;
+  gap: 0.8em;
+  margin-bottom: 0.3em;
+}
+
+.cv .when {
+  flex: 0 0 7.7em;
+  white-space: nowrap;
+  opacity: 0.75;
+}
+
+.cv .what { flex: 1; min-width: 0; }
+
+.cv .org { display: block; font-style: italic; opacity: 0.85; }
+
+.cv .note {
+  display: block;
+  font-style: italic;
+  opacity: 0.8;
+}
+
+.cv ul { margin: 0.1em 0 0; }
+
+.cv-cols { display: flex; gap: 2em; }
+
+.cv-cols > * { flex: 1; margin: 0; }
 
 .content blockquote {
   padding-left: 1em;
@@ -99,4 +130,7 @@ hr { border: 0; border-top: 1px solid; height: 0; }
 @media print {
   .site-header { display: none; }
   body { font-size: 10.5pt; }
+  .comments { display: none; }
+  .content li { break-inside: avoid; }
+  .content :is(h1, h2, h3, hr) { break-after: avoid; }
 }
