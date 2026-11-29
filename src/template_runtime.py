@@ -7,6 +7,7 @@ from pathlib import Path
 from urllib.parse import urljoin
 
 from models import ContentItem, SiteConfig
+from date_utils import format_display
 
 _TEMPLATE_DIR = Path(__file__).parent / "templates"
 _TEMPLATE_CACHE: dict[str, str] = {}
@@ -190,7 +191,7 @@ def render_post(cfg: SiteConfig, item: ContentItem) -> str:
         "post.html",
         {
             "title": html.escape(item.title),
-            "date": html.escape(item.date),
+            "date": format_display(item.date),
             "body": item.body_html,
             "comment_html": _comment_html(cfg),
         },
@@ -220,8 +221,8 @@ def render_404(cfg: SiteConfig) -> str:
 
 def _post_items_html(posts: list[ContentItem]) -> str:
     return "\n".join(
-        f'<li><time datetime="{p.date}">{html.escape(p.date)}</time>'
-        f' <a href="{p.rel_url}">{html.escape(p.title)}</a></li>'
+        f'<li><a href="{p.rel_url}">{html.escape(p.title)}</a>'
+        f' <time datetime="{p.date}">{format_display(p.date)}</time></li>'
         for p in posts
     )
 

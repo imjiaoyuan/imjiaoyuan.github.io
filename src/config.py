@@ -5,7 +5,7 @@ SITE = {
     "og_image": "/static/images/og-card.png",
     "domain": "https://jiaoyuan.org",
     "icon": "/favicon.ico",
-    "posts_per_page": 20,
+    "posts_per_page": 35,
 
     "content_dir": "content",
     "static_dir": "src/assets",
