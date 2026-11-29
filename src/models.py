@@ -37,3 +37,4 @@ class ContentItem:
     has_math: bool = False
     description: str = ""
     modified: str = ""
+    noindex: bool = False

@@ -141,7 +141,7 @@ def _load_markdown_file(path: Path, rel_url: str, out_dir: str, engine: Markdown
 
     meta, body = _parse_front_matter(raw)
     body = pangu_format(body)
-    title = str(meta.get("title", path.stem))
+    title = str(meta.get("title", ""))
     date = str(meta.get("date", ""))
     description = str(meta.get("description", "")).strip()
     draft = bool(meta.get("draft"))
@@ -157,6 +157,7 @@ def _load_markdown_file(path: Path, rel_url: str, out_dir: str, engine: Markdown
         pinned=pinned,
         has_math=has_math,
         description=description,
+        noindex=bool(meta.get("noindex")),
         modified=git_dates.get(path, ""),
     )
 

@@ -102,7 +102,7 @@ def _render_sitemap(cfg, posts, pages, git_dates) -> str:
   </url>""")
 
     for slug, page in pages.items():
-        if slug == home_slug:
+        if slug == home_slug or page.noindex:
             continue
         page_url = urljoin(base, page.rel_url.lstrip("/"))
         page_lastmod = f"\n    <lastmod>{xml_escape(page.modified)}</lastmod>" if page.modified else ""
@@ -120,11 +120,14 @@ def _render_sitemap(cfg, posts, pages, git_dates) -> str:
 """
 
 
-def _render_robots_txt(cfg) -> str:
+def _render_robots_txt(cfg, posts, pages) -> str:
     base = cfg.domain.rstrip("/")
     sitemap_url = urljoin(base, "/sitemap.xml")
+    noindex_paths = [f"/{slug}/" for slug, p in pages.items() if p.noindex]
+    noindex_paths += [p.rel_url for p in posts if p.noindex]
+    disallow = "".join(f"\nDisallow: {path}" for path in sorted(set(noindex_paths)))
     return f"""User-agent: *
-Allow: /
+Allow: /{disallow}
 
 Sitemap: {sitemap_url}
 """
@@ -173,7 +176,7 @@ def build(root: Path) -> None:
 
     (cfg.public_dir / "sitemap.xml").write_text(_render_sitemap(cfg, posts, pages, git_dates), encoding="utf-8")
 
-    (cfg.public_dir / "robots.txt").write_text(_render_robots_txt(cfg), encoding="utf-8")
+    (cfg.public_dir / "robots.txt").write_text(_render_robots_txt(cfg, posts, pages), encoding="utf-8")
 
     (cfg.public_dir / "404.html").write_text(render_404(cfg), encoding="utf-8")
 

@@ -107,7 +107,10 @@ def _jsonld_webpage(cfg: SiteConfig, item: ContentItem) -> str:
 
 
 def _head(cfg: SiteConfig, page_title: str, has_math: bool, description: str = "", url: str = "", og_type: str = "website", jsonld: str = "", noindex: bool = False) -> str:
-    full_title = html.escape(cfg.title) if not page_title else f"{html.escape(page_title)} | {html.escape(cfg.title)}"
+    if page_title and page_title != cfg.title:
+        full_title = f"{html.escape(page_title)} | {html.escape(cfg.title)}"
+    else:
+        full_title = html.escape(page_title)
     atom_url = html.escape(f"{cfg.domain.rstrip('/')}/atom.xml")
     page_desc = html.escape(description) if description else html.escape(cfg.description)
     page_url = html.escape(f"{cfg.domain.rstrip('/')}{url}" if url else cfg.domain.rstrip("/"))
@@ -211,7 +214,7 @@ def render_page(cfg: SiteConfig, item: ContentItem) -> str:
     )
     description = page_description(item)
     jsonld = _jsonld_webpage(cfg, item)
-    return render_shell(cfg, item.title, body, has_math=item.has_math, description=description, url=item.rel_url, og_type="website", jsonld=jsonld)
+    return render_shell(cfg, item.title, body, has_math=item.has_math, description=description, url=item.rel_url, og_type="website", jsonld=jsonld, noindex=item.noindex)
 
 
 def render_404(cfg: SiteConfig) -> str:
@@ -264,7 +267,7 @@ def render_home(
     )
     description = (page.description.strip() if page else "") or cfg.description
     jsonld = _jsonld_home(cfg)
-    return render_shell(cfg, "", body, has_math=has_math, description=description, jsonld=jsonld)
+    return render_shell(cfg, cfg.title, body, has_math=has_math, description=description, jsonld=jsonld)
 
 
 def render_list_page(cfg: SiteConfig, posts: list[ContentItem], current: int, total: int) -> str:
