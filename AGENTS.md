@@ -4,8 +4,16 @@ A hand-written, zero-dependency Python static site generator for a personal blog
 
 ## Project Structure & Module Organization
 
-- **`src/`** — the generator. Entry point is `src/cli.py`; modules use flat imports (e.g. `from builder import build`) and must be run from the repo root, not as a package. Error messages live in the CLI's `_BUILD_ERRORS` map.
-- **`content/`** — content. Posts live at `content/posts/<YYYY-MM-DD>-<name>.md`; pages live as top-level `content/<stem>.md` served at `/<stem>/`.
+- **`src/`** — the generator. Modules use flat imports (e.g. `from builder import build`) and must be run from the repo root, not as a package:
+  - `cli.py` — argparse entry point; user-facing build errors live in its `_BUILD_ERRORS` map.
+  - `builder.py` — orchestrates a build; emits pages, `atom.xml`, `sitemap.xml`, `robots.txt` and `404.html`.
+  - `config.py` — site options; `config_loader.py` validates them into the typed `SiteConfig` (`models.py`).
+  - `content_loader.py` — front-matter parsing, pangu formatting, CRC24/base36 post slugs, git modified dates.
+  - `markdown_engine.py` — Markdown → HTML.
+  - `template_runtime.py` — page shells, head/JSON-LD, giscus comments.
+  - `server.py` — dev server with SSE live reload and signal-safe shutdown.
+  - `asset_pipeline.py` — copies `src/assets/` into `public/assets/site/`.
+- **`content/`** — content. Posts live at `content/posts/<YYYY-MM-DD>-<name>.md`; pages live as top-level `content/<stem>.md` served at `/<stem>/`. Page stems must avoid the reserved slugs `assets`, `index`, `page`, `atom`.
 - **`src/templates/`** — HTML templates; `shell.html` wraps every page, `{{ key }}` substitution raises `KeyError` on a missing key.
 - **`src/assets/`** — managed assets (`style.css`, favicon, KaTeX) copied on build; KaTeX is copied only when some post or page needs math.
 - **`static/`** — user files copied verbatim; images at `static/images/*.webp`, referenced from posts with an absolute `/static/images/<hash>.webp` path.
@@ -29,9 +37,9 @@ The equivalent CLI is `python src/cli.py` with `-s` (serve), `-d` (build), `-n N
 ## Coding Style & Naming Conventions
 
 - **Python:** stdlib only — do not add dependencies. Keep code compatible with Python 3.12 (CI) and 3.14 (local). Use 4-space indentation and type hints. The CLI disables bytecode writing (`sys.dont_write_bytecode` at the top of `src/cli.py`, before imports), so runs leave no `__pycache__` — keep it that way.
-- **Posts:** lowercase hyphenated filenames with a date prefix (`2026-04-18-my-post.md`). Drafts are default (`draft: true`) and stay out of the home page and the feeds; delete that line to publish.
-- **Front matter** uses a custom YAML-like parser (no PyYAML). Recognized keys: `title`, `date`, `draft`, `pinned`, `math`, `description`. `description` overrides the auto-extracted `<meta name="description">` and JSON-LD description — otherwise the opening of the body is used, so the first paragraph has to stand on its own as a summary.
-- **Site config:** `src/config.py` is the only file to edit for site-level options (`description`, `author`, `og_image`, `menu`, `home_page`, server port).
+- **Posts:** lowercase hyphenated filenames with a date prefix (`2026-04-18-my-post.md`). Drafts are default (`draft: true`) and are skipped entirely — no page, home-page entry, feed or sitemap entry; delete that line to publish.
+- **Front matter** uses a custom YAML-like parser (no PyYAML). Recognized keys: `title`, `date`, `draft`, `pinned`, `math`, `description`, `noindex`. A page with `noindex: true` gets `<meta name="robots" content="noindex">` and renders no h1/`<title>` when `title` is absent. `description` overrides the auto-extracted `<meta name="description">` and JSON-LD description — otherwise the opening of the body is used, so the first paragraph has to stand on its own as a summary.
+- **Site config:** `src/config.py` is the only file to edit for site-level options (`title`, `description`, `author`, `domain`, `og_image`, `menu`, `home_page`, `posts_per_page`, `feed_months`, giscus settings, server host/port).
 - **Escaping boundary:** descriptions and other text values flow through the pipeline as plain text (extractors strip tags and resolve entities); HTML escaping happens exactly once, at the template layer (`_head` in `src/template_runtime.py`). Never escape inside an extractor — that double-escapes the meta description.
 - **Source:** no linter or formatter is configured; run `make pangu` to keep content consistent.
 
@@ -43,7 +51,9 @@ There is no test framework or suite. Verify changes by running `make build` and 
 
 - Every page emits `<meta description>`, Open Graph, Twitter Card and `canonical`; posts emit `BlogPosting` JSON-LD, regular pages `WebPage`, the homepage `Person` + `WebSite`.
 - `og_image` in `src/config.py` should point at a real 1200×630 social card.
-- `sitemap.xml` lists the home page, its `/page/N/` continuations, every post and every non-home page.
+- `sitemap.xml` lists the home page, its `/page/N/` continuations, every post and every non-home page, each with `lastmod` from git history. That history also feeds JSON-LD `dateModified`, so builds need full history — CI checks out with `fetch-depth: 0`; a shallow clone just drops the dates.
+- The build also emits `atom.xml` (posts from the last `feed_months` months), `robots.txt` pointing at the sitemap, and a `noindex` 404 page.
+- Posts get giscus comments (GitHub Discussions) via the `giscus` block in `src/config.py`; they render only when `repo` and `repo_id` are set, and require the giscus App installed on the repo.
 - GitHub Actions (`.github/workflows/deploy.yml`) runs `make build` on push to `main` and deploys `public/` to GitHub Pages with Python 3.12.
 
 ## Commit & Pull Request Guidelines
