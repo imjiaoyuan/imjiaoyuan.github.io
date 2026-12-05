@@ -69,7 +69,7 @@ def _scan_source_mtimes(root: Path) -> dict[str, int]:
     return mtimes
 
 
-def _watch_and_rebuild(root: Path, hub: _LiveReloadHub, stop: Event) -> None:
+def _watch_and_rebuild(root: Path, hub: _LiveReloadHub, stop: Event, include_drafts: bool) -> None:
     last = _scan_source_mtimes(root)
     while not stop.wait(0.8):
         current = _scan_source_mtimes(root)
@@ -77,7 +77,7 @@ def _watch_and_rebuild(root: Path, hub: _LiveReloadHub, stop: Event) -> None:
             continue
         last = current
         try:
-            build(root)
+            build(root, include_drafts)
         except (FileNotFoundError, PermissionError, UnicodeDecodeError, ValueError, KeyError, OSError) as exc:
             print(f"Rebuild failed: {exc}")
             print(f"Traceback:\n{traceback.format_exc()}")
@@ -90,16 +90,18 @@ def _on_shutdown_signal(signum: int, frame: object) -> None:
     raise KeyboardInterrupt
 
 
-def serve(public_dir: Path, host: str, port: int, root: Path) -> None:
+def serve(public_dir: Path, host: str, port: int, root: Path, include_drafts: bool = False) -> None:
     signal.signal(signal.SIGINT, _on_shutdown_signal)
     signal.signal(signal.SIGTERM, _on_shutdown_signal)
 
     stop = Event()
     hub = _LiveReloadHub()
-    watcher = Thread(target=_watch_and_rebuild, args=(root, hub, stop), daemon=True)
+    watcher = Thread(target=_watch_and_rebuild, args=(root, hub, stop, include_drafts), daemon=True)
     watcher.start()
 
     class PreviewHandler(SimpleHTTPRequestHandler):
+        _head_only = False
+
         def __init__(self, *args, **kwargs):
             super().__init__(*args, directory=str(public_dir), **kwargs)
 
@@ -110,7 +112,8 @@ def serve(public_dir: Path, host: str, port: int, root: Path) -> None:
             if cache:
                 self.send_header("Cache-Control", cache)
             self.end_headers()
-            self.wfile.write(payload)
+            if not self._head_only:
+                self.wfile.write(payload)
 
         def _cache_control(self, mime: str) -> str:
             if mime.startswith("text/") or mime in ("application/javascript", "application/json"):
@@ -126,8 +129,19 @@ def serve(public_dir: Path, host: str, port: int, root: Path) -> None:
             self._respond(200, payload, ctype, self._cache_control(mime))
 
         def do_GET(self) -> None:
+            self._head_only = False
+            self._handle()
+
+        def do_HEAD(self) -> None:
+            self._head_only = True
+            self._handle()
+
+        def _handle(self) -> None:
             if urlsplit(self.path).path == "/__live_reload":
-                self._serve_live_reload()
+                if self._head_only:
+                    self._respond(200, b"", "text/event-stream", "no-cache")
+                else:
+                    self._serve_live_reload()
                 return
 
             req_path = urlsplit(self.path).path

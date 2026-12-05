@@ -28,18 +28,19 @@ From the repo root:
 
 ```bash
 make                        # build + serve on port 1313 with live reload
+make preview                # same, but includes drafts
 make build                  # build the static site into public/
 make new NAME=2026-04-18-my-post  # create a new draft post
-make pangu                  # format all posts in-place (pangu spacing, whitespace)
+make pangu                  # format all content in-place (pangu spacing, whitespace)
 ```
 
-The equivalent CLI is `python src/cli.py` with `-s` (serve), `-d` (build), `-n NAME` (new), `-f` (format), `-p PORT`, `-H HOST`.
+The equivalent CLI is `python src/cli.py` with `-s` (serve), `-d` (build), `-n NAME` (new), `-f` (format), `-D` (include drafts), `-p PORT`, `-H HOST`.
 
 ## Coding Style & Naming Conventions
 
 - **Python:** stdlib only — do not add dependencies. Keep code compatible with Python 3.12 (CI) and 3.14 (local). Use 4-space indentation and type hints. The CLI disables bytecode writing (`sys.dont_write_bytecode` at the top of `src/cli.py`, before imports), so runs leave no `__pycache__` — keep it that way.
-- **Posts:** lowercase hyphenated filenames with a date prefix (`2026-04-18-my-post.md`). Drafts are default (`draft: true`) and are skipped entirely — no page, home-page entry, feed or sitemap entry; delete that line to publish.
-- **Front matter** uses a custom YAML-like parser (no PyYAML). Recognized keys: `title`, `date`, `draft`, `pinned`, `math`, `description`, `noindex`. A page with `noindex: true` gets `<meta name="robots" content="noindex">`, renders no h1/`<title>` when `title` is absent, and is left out of `sitemap.xml` and disallowed in `robots.txt`. `description` overrides the auto-extracted `<meta name="description">` and JSON-LD description — otherwise the opening of the body is used, so the first paragraph has to stand on its own as a summary.
+- **Posts:** lowercase hyphenated filenames with a date prefix (`2026-04-18-my-post.md`); `make new` adds today's prefix and keeps the title you typed. Drafts are default (`draft: true`) and are skipped entirely — no page, home-page entry, feed or sitemap entry; delete that line to publish. `make preview` (`-D`) renders them locally, still outside the feed and sitemap.
+- **Front matter** uses a custom YAML-like parser (no PyYAML). Recognized keys: `title`, `date`, `draft`, `pinned`, `math`, `description`, `noindex`; anything else, an invalid `date`, or a non-boolean value on a boolean key fails the build instead of being ignored. Booleans accept `true`/`yes`/`on`/`1` and `false`/`no`/`off`/`0`. A page with `noindex: true` gets `<meta name="robots" content="noindex">`, renders no h1/`<title>` when `title` is absent, and is left out of `sitemap.xml` and disallowed in `robots.txt`. `description` overrides the auto-extracted `<meta name="description">` and JSON-LD description — otherwise the opening of the body is used, so the first paragraph has to stand on its own as a summary.
 - **Site config:** `src/config.py` is the only file to edit for site-level options (`title`, `description`, `author`, `domain`, `og_image`, `menu`, `home_page`, `posts_per_page`, `feed_months`, giscus settings, server host/port).
 - **Escaping boundary:** descriptions and other text values flow through the pipeline as plain text (extractors strip tags and resolve entities); HTML escaping happens exactly once, at the template layer (`_head` in `src/template_runtime.py`). Never escape inside an extractor — that double-escapes the meta description.
 - **Raw HTML in markdown:** the engine passes any line starting with `<` through verbatim (how page-scoped `<div>`/`<style>` blocks work, e.g. on the CV page); each such line must be self-contained — the inner lines of a multi-line HTML or script body would be treated as paragraph text, so keep every tag on one line.

@@ -46,7 +46,7 @@ def format_content(text: str) -> str:
     body = pangu_format(body)
     body = body.rstrip() + "\n"
     if fm:
-        return f"---\n{fm}---\n{body}"
+        return f"---\n{fm}\n---\n{body}"
     return body
 
 
@@ -56,6 +56,13 @@ _FENCE_RE = re.compile(r"```.*?```", re.DOTALL)
 BASE36 = "0123456789abcdefghijklmnopqrstuvwxyz"
 
 RESERVED_SLUGS = frozenset({"assets", "index", "page", "atom"})
+
+FRONT_MATTER_KEYS = frozenset({"title", "date", "draft", "pinned", "math", "description", "noindex"})
+
+_BOOL_LITERALS = {
+    "true": True, "yes": True, "on": True, "1": True,
+    "false": False, "no": False, "off": False, "0": False,
+}
 
 
 def _crc24(data: bytes) -> int:
@@ -78,7 +85,7 @@ def _slug_hash(name: str) -> str:
     return "".join(reversed(result)).rjust(5, "0")
 
 
-def _parse_front_matter(text: str) -> tuple[dict, str]:
+def _parse_front_matter(text: str, where: Path) -> tuple[dict, str]:
     lines = text.replace("\r\n", "\n").split("\n")
     if not lines or lines[0].strip() != "---":
         return {}, text
@@ -97,17 +104,28 @@ def _parse_front_matter(text: str) -> tuple[dict, str]:
         if not line.strip() or line.lstrip().startswith("#") or ":" not in line:
             continue
         key, val = line.split(":", 1)
-        meta[key.strip()] = _parse_scalar(val.strip())
+        key = key.strip()
+        if key not in FRONT_MATTER_KEYS:
+            allowed = ", ".join(sorted(FRONT_MATTER_KEYS))
+            raise ValueError(f"{where}: unknown front matter key '{key}' (allowed: {allowed})")
+        meta[key] = _parse_scalar(val.strip())
     return meta, body
 
 
 def _parse_scalar(val: str):
     if val.startswith(("'", '"')) and val.endswith(("'", '"')) and len(val) >= 2:
         return val[1:-1]
-    low = val.lower()
-    if low in {"true", "false"}:
-        return low == "true"
-    return val
+    return _BOOL_LITERALS.get(val.lower(), val)
+
+
+def _flag(meta: dict, key: str, where: Path) -> bool:
+    """Strictly read a boolean front matter field; misspellings must not pass silently."""
+    if key not in meta:
+        return False
+    value = meta[key]
+    if not isinstance(value, bool):
+        raise ValueError(f"{where}: front matter '{key}' must be true or false, got '{value}'")
+    return value
 
 
 def git_modified_dates(root: Path) -> dict[Path, str]:
@@ -139,14 +157,19 @@ def dir_last_modified(git_dates: dict[Path, str], directory: Path) -> str:
 def _load_markdown_file(path: Path, rel_url: str, out_dir: str, engine: MarkdownEngine, git_dates: dict[Path, str]) -> ContentItem:
     raw = path.read_text(encoding="utf-8")
 
-    meta, body = _parse_front_matter(raw)
+    meta, body = _parse_front_matter(raw, path)
     body = pangu_format(body)
     title = str(meta.get("title", ""))
-    date = str(meta.get("date", ""))
+    date = str(meta.get("date", "")).strip()
+    if date:
+        try:
+            dt.date.fromisoformat(date[:10])
+        except ValueError:
+            raise ValueError(f"{path}: invalid front matter date '{date}', expected YYYY-MM-DD") from None
     description = str(meta.get("description", "")).strip()
-    draft = bool(meta.get("draft"))
-    pinned = bool(meta.get("pinned"))
-    has_math = bool(MATH_RE.search(_FENCE_RE.sub("", body))) or bool(meta.get("math"))
+    draft = _flag(meta, "draft", path)
+    pinned = _flag(meta, "pinned", path)
+    has_math = bool(MATH_RE.search(_FENCE_RE.sub("", body))) or _flag(meta, "math", path)
     return ContentItem(
         title=title,
         date=date,
@@ -157,12 +180,12 @@ def _load_markdown_file(path: Path, rel_url: str, out_dir: str, engine: Markdown
         pinned=pinned,
         has_math=has_math,
         description=description,
-        noindex=bool(meta.get("noindex")),
+        noindex=_flag(meta, "noindex", path),
         modified=git_dates.get(path, ""),
     )
 
 
-def load_posts(cfg: SiteConfig, engine: MarkdownEngine, git_dates: dict[Path, str]) -> list[ContentItem]:
+def load_posts(cfg: SiteConfig, engine: MarkdownEngine, git_dates: dict[Path, str], include_drafts: bool = False) -> list[ContentItem]:
     items: list[ContentItem] = []
     posts_dir = cfg.content_dir / "posts"
     if not posts_dir.exists():
@@ -178,20 +201,25 @@ def load_posts(cfg: SiteConfig, engine: MarkdownEngine, git_dates: dict[Path, st
         used.add(slug)
 
         item = _load_markdown_file(md, f"/{slug}/", slug, engine, git_dates)
-        if item.draft:
+        if item.draft and not include_drafts:
             continue
         items.append(item)
     items.sort(key=lambda x: (0 if x.pinned else 1, -parse_date(x.date).toordinal()))
     return items
 
 
-def load_pages(cfg: SiteConfig, engine: MarkdownEngine, git_dates: dict[Path, str]) -> dict[str, ContentItem]:
+def load_pages(cfg: SiteConfig, engine: MarkdownEngine, git_dates: dict[Path, str], include_drafts: bool = False) -> dict[str, ContentItem]:
     out: dict[str, ContentItem] = {}
     if not cfg.content_dir.exists():
         return out
+    home_slug = cfg.home_page.removesuffix(".md")
     for md in sorted(cfg.content_dir.glob("*.md")):
         slug = md.stem
+        if slug in RESERVED_SLUGS and slug != home_slug:
+            allowed = ", ".join(sorted(RESERVED_SLUGS))
+            raise ValueError(f"{md}: page slug '{slug}' is reserved (reserved: {allowed})")
         item = _load_markdown_file(md, f"/{slug}/", slug, engine, git_dates)
-        if not item.draft:
-            out[slug] = item
+        if item.draft and not include_drafts:
+            continue
+        out[slug] = item
     return out

@@ -5,6 +5,7 @@ import sys
 sys.dont_write_bytecode = True
 
 import argparse
+import re
 import traceback
 from datetime import date
 from pathlib import Path
@@ -13,6 +14,8 @@ from builder import build
 from config_loader import load_site_config
 from content_loader import format_content
 from server import serve
+
+_DATED_NAME_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})-(.*)$")
 
 
 def _create_post(root: Path, name: str) -> None:
@@ -23,13 +26,30 @@ def _create_post(root: Path, name: str) -> None:
         print("Suggestion: Check that src/config.py exists and is valid Python.", file=sys.stderr)
         sys.exit(1)
 
-    slug = name.strip().lower().replace(" ", "-")
-    if not slug:
+    title = name.strip()
+    if not title:
         print("Error: Post name cannot be empty.", file=sys.stderr)
         print("Usage: make new NAME='My Post Title'", file=sys.stderr)
         sys.exit(1)
 
-    post_file = cfg.content_dir / "posts" / f"{slug}.md"
+    # Accept both 'My Post' and the full '2026-04-18-my-post' blog filename form.
+    post_date = date.today()
+    match = _DATED_NAME_RE.match(title)
+    if match:
+        try:
+            post_date = date.fromisoformat(match.group(1))
+        except ValueError:
+            print(f"Error: Invalid date prefix '{match.group(1)}'.", file=sys.stderr)
+            sys.exit(1)
+        title = match.group(2).replace("-", " ").strip()
+
+    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
+    if not slug:
+        print("Error: Post name must contain ASCII letters or digits.", file=sys.stderr)
+        print("Usage: make new NAME='My Post Title'", file=sys.stderr)
+        sys.exit(1)
+
+    post_file = cfg.content_dir / "posts" / f"{post_date.isoformat()}-{slug}.md"
 
     if post_file.exists():
         print(f"Error: Post already exists: {post_file}", file=sys.stderr)
@@ -39,8 +59,8 @@ def _create_post(root: Path, name: str) -> None:
         post_file.parent.mkdir(parents=True, exist_ok=True)
         post_file.write_text(
             f"---\n"
-            f"title: {slug}\n"
-            f"date: {date.today().isoformat()}\n"
+            f"title: {title}\n"
+            f"date: {post_date.isoformat()}\n"
             f"draft: true\n"
             f"---\n\n",
             encoding="utf-8",
@@ -53,13 +73,13 @@ def _create_post(root: Path, name: str) -> None:
         sys.exit(1)
 
 
-def _format_posts(root: Path) -> None:
-    posts_dir = root / "content" / "posts"
-    if not posts_dir.exists():
-        print("No posts directory found.")
+def _format_content(root: Path) -> None:
+    content_dir = root / "content"
+    if not content_dir.exists():
+        print("No content directory found.")
         return
     count = 0
-    for md in sorted(posts_dir.glob("*.md")):
+    for md in sorted(content_dir.rglob("*.md")):
         raw = md.read_text(encoding="utf-8")
         new_raw = format_content(raw)
         if new_raw == raw:
@@ -85,11 +105,15 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="static site generator")
     parser.add_argument("-d", "--build", action="store_true", help="build static site to public/")
     parser.add_argument("-s", "--serve", action="store_true", help="build then serve public/ locally")
-    parser.add_argument("-n", "--new", metavar="NAME", help="create a new post at content/posts/NAME.md")
-    parser.add_argument("-f", "--format", action="store_true", help="format all posts (pangu spacing, trailing whitespace, blank lines)")
+    parser.add_argument("-n", "--new", metavar="NAME", help="create a new draft post (dated filename, e.g. 2026-04-18-my-post)")
+    parser.add_argument("-f", "--format", action="store_true", help="format all content (pangu spacing, trailing whitespace, blank lines)")
+    parser.add_argument("-D", "--drafts", action="store_true", help="include draft posts (local preview only)")
     parser.add_argument("-p", "--port", type=int, default=None, help="serve port")
     parser.add_argument("-H", "--host", default=None, help="serve host")
     args = parser.parse_args()
+
+    if (args.port is not None or args.host) and not args.serve:
+        parser.error("--port and --host require --serve")
 
     if not args.build and not args.serve and not args.new and not args.format:
         parser.print_help()
@@ -100,11 +124,11 @@ def main() -> None:
         _create_post(root, args.new)
         return
     if args.format:
-        _format_posts(root)
+        _format_content(root)
         return
 
     try:
-        build(root)
+        build(root, args.drafts)
         print("Build completed successfully")
     except tuple(_BUILD_ERRORS) as e:
         label, suggestion = next(
@@ -122,7 +146,7 @@ def main() -> None:
             cfg = load_site_config(root)
             host = args.host or cfg.server.get("host", "127.0.0.1")
             port = args.port or int(cfg.server.get("port", 1313))
-            serve(cfg.public_dir, host, port, root)
+            serve(cfg.public_dir, host, port, root, args.drafts)
         except KeyboardInterrupt:
             print("\nServer stopped")
         except OSError as e:

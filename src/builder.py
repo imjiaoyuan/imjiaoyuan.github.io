@@ -22,6 +22,7 @@ def _write(public_dir: Path, rel_out_dir: str, html_text: str) -> None:
 
 def _render_atom(cfg, posts) -> str:
     base = cfg.domain.rstrip("/") + "/"
+    posts = [p for p in posts if not p.draft]
     if cfg.feed_months > 0:
         cutoff = dt.date.today() - dt.timedelta(days=30 * cfg.feed_months)
         posts = [p for p in posts if parse_date(p.date) >= cutoff]
@@ -66,6 +67,8 @@ def _render_atom(cfg, posts) -> str:
 def _render_sitemap(cfg, posts, pages, git_dates) -> str:
     base = cfg.domain.rstrip("/")
     urls = []
+    posts = [p for p in posts if not p.draft]
+    pages = {slug: p for slug, p in pages.items() if not p.draft}
 
     home_slug = cfg.home_page.removesuffix(".md") if cfg.home_page else ""
     home_page = pages.get(home_slug)
@@ -123,8 +126,8 @@ def _render_sitemap(cfg, posts, pages, git_dates) -> str:
 def _render_robots_txt(cfg, posts, pages) -> str:
     base = cfg.domain.rstrip("/")
     sitemap_url = urljoin(base, "/sitemap.xml")
-    noindex_paths = [f"/{slug}/" for slug, p in pages.items() if p.noindex]
-    noindex_paths += [p.rel_url for p in posts if p.noindex]
+    noindex_paths = [f"/{slug}/" for slug, p in pages.items() if p.noindex or p.draft]
+    noindex_paths += [p.rel_url for p in posts if p.noindex or p.draft]
     disallow = "".join(f"\nDisallow: {path}" for path in sorted(set(noindex_paths)))
     return f"""User-agent: *
 Allow: /{disallow}
@@ -133,17 +136,45 @@ Sitemap: {sitemap_url}
 """
 
 
-def build(root: Path) -> None:
+def build(root: Path, include_drafts: bool = False) -> None:
     clear_cache()
     cfg = load_site_config(root)
     engine = MarkdownEngine()
     git_dates = git_modified_dates(root)
 
-    posts = load_posts(cfg, engine, git_dates)
-    pages = load_pages(cfg, engine, git_dates)
+    posts = load_posts(cfg, engine, git_dates, include_drafts)
+    pages = load_pages(cfg, engine, git_dates, include_drafts)
 
-    if cfg.public_dir.exists():
-        shutil.rmtree(cfg.public_dir)
+    # Build into a sibling directory and swap it in, so the served site never
+    # has a window where public/ is missing or half-written.
+    public_dir = cfg.public_dir
+    staging_dir = public_dir.with_name(f".{public_dir.name}.staging")
+    retired_dir = public_dir.with_name(f".{public_dir.name}.retired")
+    for leftover in (staging_dir, retired_dir):
+        if leftover.exists():
+            shutil.rmtree(leftover)
+    cfg.public_dir = staging_dir
+    try:
+        _render_site(cfg, root, engine, git_dates, posts, pages)
+        if public_dir.exists():
+            public_dir.rename(retired_dir)
+        try:
+            staging_dir.rename(public_dir)
+        except OSError:
+            retired_dir.rename(public_dir)  # put the previous build back
+            raise
+    finally:
+        for leftover in (staging_dir, retired_dir):
+            if leftover.exists():
+                shutil.rmtree(leftover)
+    cfg.public_dir = public_dir
+
+    drafts = sum(1 for p in posts if p.draft)
+    suffix = f" ({drafts} drafts)" if drafts else ""
+    print(f"Built {len(posts) - drafts} posts{suffix} -> {public_dir}")
+
+
+def _render_site(cfg, root: Path, engine, git_dates, posts, pages) -> None:
     cfg.public_dir.mkdir(parents=True, exist_ok=True)
 
     needs_math = any(p.has_math for p in posts) or any(p.has_math for p in pages.values())
@@ -179,5 +210,3 @@ def build(root: Path) -> None:
     (cfg.public_dir / "robots.txt").write_text(_render_robots_txt(cfg, posts, pages), encoding="utf-8")
 
     (cfg.public_dir / "404.html").write_text(render_404(cfg), encoding="utf-8")
-
-    print(f"Built {len(posts)} posts -> {cfg.public_dir}")
